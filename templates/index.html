@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unificador de Trabajadores</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS (via CDN for quick beautiful UI) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Tailwind slate-900 */
+            color: #f8fafc; /* Tailwind slate-50 */
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7); /* slate-800 with opacity */
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .dropzone {
+            border: 2px dashed #475569; /* slate-600 */
+            transition: all 0.3s ease;
+        }
+        .dropzone.dragover {
+            border-color: #3b82f6; /* blue-500 */
+            background-color: rgba(59, 130, 246, 0.1);
+        }
+        
+        /* Spinner */
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border-left-color: #ffffff;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="glass-panel rounded-2xl shadow-2xl p-8 max-w-xl w-full">
+        
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-500 mb-2">
+                Unificador de Excel
+            </h1>
+            <p class="text-slate-400">Sube los archivos de proveedores y obtén el consolidado al instante.</p>
+        </div>
+
+        <form id="uploadForm" class="space-y-6">
+            
+            <div id="dropzone" class="dropzone rounded-xl p-8 text-center cursor-pointer flex flex-col items-center justify-center relative">
+                <input type="file" id="fileInput" name="files[]" multiple accept=".xlsx" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                
+                <svg class="w-12 h-12 text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                </svg>
+                
+                <p class="text-lg font-semibold text-slate-200">Arrastra tus archivos aquí</p>
+                <p class="text-sm text-slate-400 mt-1">o haz clic para seleccionar</p>
+                
+                <div id="fileCount" class="mt-4 hidden text-blue-400 font-medium bg-blue-900/30 px-3 py-1 rounded-full text-sm">
+                    0 archivos seleccionados
+                </div>
+            </div>
+
+            <div id="statusMessage" class="hidden text-center text-sm py-2 rounded-lg"></div>
+
+            <button type="submit" id="submitBtn" disabled class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-3 px-6 rounded-xl shadow-lg transform transition hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2">
+                <span id="btnText">Unificar y Descargar</span>
+                <div id="btnSpinner" class="spinner hidden"></div>
+            </button>
+
+        </form>
+
+    </div>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        const fileInput = document.getElementById('fileInput');
+        const dropzone = document.getElementById('dropzone');
+        const fileCount = document.getElementById('fileCount');
+        const submitBtn = document.getElementById('submitBtn');
+        const statusMessage = document.getElementById('statusMessage');
+        const btnText = document.getElementById('btnText');
+        const btnSpinner = document.getElementById('btnSpinner');
+
+        // Manejo de arrastrar y soltar
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropzone.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, unhighlight, false);
+        });
+
+        function highlight(e) {
+            dropzone.classList.add('dragover');
+        }
+
+        function unhighlight(e) {
+            dropzone.classList.remove('dragover');
+        }
+
+        dropzone.addEventListener('drop', handleDrop, false);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            
+            if (files.length > 0) {
+                fileInput.files = files; // Asignar archivos al input
+                updateFileCount();
+            }
+        }
+
+        fileInput.addEventListener('change', updateFileCount);
+
+        function updateFileCount() {
+            const count = fileInput.files.length;
+            if (count > 0) {
+                fileCount.textContent = `${count} archivo${count !== 1 ? 's' : ''} seleccionado${count !== 1 ? 's' : ''}`;
+                fileCount.classList.remove('hidden');
+                submitBtn.disabled = false;
+                
+                // Reiniciar mensaje
+                statusMessage.classList.add('hidden');
+            } else {
+                fileCount.classList.add('hidden');
+                submitBtn.disabled = true;
+            }
+        }
+
+        // Manejo del envío del formulario
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (fileInput.files.length === 0) return;
+
+            const formData = new FormData();
+            for (let i = 0; i < fileInput.files.length; i++) {
+                formData.append('files[]', fileInput.files[i]);
+            }
+
+            // UI a estado de carga
+            submitBtn.disabled = true;
+            btnText.textContent = "Procesando...";
+            btnSpinner.classList.remove('hidden');
+            statusMessage.classList.add('hidden');
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (response.ok) {
+                    // Si todo va bien, es un archivo para descargar
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    // Intenta obtener el nombre del archivo del header (opcional)
+                    let filename = "Reporte_Trabajadores_Unificado.xlsx";
+                    const disposition = response.headers.get('Content-Disposition');
+                    if (disposition && disposition.indexOf('attachment') !== -1) {
+                        const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+                        const matches = filenameRegex.exec(disposition);
+                        if (matches != null && matches[1]) { 
+                            filename = matches[1].replace(/['"]/g, '');
+                        }
+                    }
+                    
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+
+                    showStatus("¡Archivos procesados exitosamente!", "success");
+                    
+                    // Limpiar input
+                    fileInput.value = '';
+                    updateFileCount();
+                    
+                } else {
+                    const errorData = await response.json();
+                    showStatus(errorData.error || "Ocurrió un error en el servidor.", "error");
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showStatus("Error de conexión con el servidor.", "error");
+            } finally {
+                // Restaurar UI
+                btnText.textContent = "Unificar y Descargar";
+                btnSpinner.classList.add('hidden');
+            }
+        });
+
+        function showStatus(message, type) {
+            statusMessage.textContent = message;
+            statusMessage.classList.remove('hidden', 'bg-red-500/20', 'text-red-400', 'bg-green-500/20', 'text-green-400');
+            
+            if (type === 'error') {
+                statusMessage.classList.add('bg-red-500/20', 'text-red-400');
+            } else {
+                statusMessage.classList.add('bg-green-500/20', 'text-green-400');
+            }
+        }
+    </script>
+</body>
+</html>
